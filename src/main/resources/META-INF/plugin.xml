@@ -1,0 +1,38 @@
+<idea-plugin>
+    <id>com.github.gblgo.gbl</id>
+    <name>GBL</name>
+    <version>0.1.0</version>
+    <vendor>lutme</vendor>
+    <description><![CDATA[GoLand support for GBL annotation-based applications: route completion and highlighting, saved-source diagnostics, launcher management, application commands, native debugging and test exploration. Uses the framework selected by each application's Go module.]]></description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.goland</depends>
+    <depends>org.jetbrains.plugins.go</depends>
+    <depends>com.intellij.platform.testRunner</depends>
+    <idea-version since-build="263" until-build="263.*"/>
+    <extensions defaultExtensionNs="com.intellij">
+        <completion.contributor language="go" implementationClass="com.github.gblgo.goland.GblCompletionContributor"/>
+        <completion.confidence language="go" implementationClass="com.github.gblgo.goland.GblCompletionConfidence" order="first"/>
+        <typedHandler implementation="com.github.gblgo.goland.GblTypedHandler"/>
+        <annotator language="go" implementationClass="com.github.gblgo.goland.GblAnnotator"/>
+        <runLineMarkerContributor language="go" implementationClass="com.github.gblgo.goland.GblRunLineMarker"/>
+        <statusBarWidgetFactory id="GblStatus" implementation="com.github.gblgo.goland.GblStatusWidgetFactory"/>
+        <postStartupActivity implementation="com.github.gblgo.goland.GblStartupActivity"/>
+        <projectConfigurable id="gbl.settings" displayName="GBL" instance="com.github.gblgo.goland.GblConfigurable"/>
+        <stepsBeforeRunProvider implementation="com.github.gblgo.goland.GblPrepareTaskProvider"/>
+        <toolWindow id="GBL" anchor="left" factoryClass="com.github.gblgo.goland.GblTestsToolWindow"/>
+        <notificationGroup id="GBL" displayType="BALLOON" isLogByDefault="true"/>
+        <defaultLiveTemplates file="GBL"/>
+    </extensions>
+    <actions>
+        <group id="Gbl.Actions" text="GBL" popup="true">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <action id="Gbl.Run" class="com.github.gblgo.goland.GblRunAction" text="Run Application"/>
+            <action id="Gbl.Debug" class="com.github.gblgo.goland.GblDebugAction" text="Debug Application"/>
+            <action id="Gbl.Build" class="com.github.gblgo.goland.GblBuildAction" text="Build Application"/>
+            <action id="Gbl.Tests" class="com.github.gblgo.goland.GblTestsAction" text="Test Explorer"/>
+            <separator/>
+            <action id="Gbl.CheckRoutes" class="com.github.gblgo.goland.GblCheckRoutesAction" text="Check Routes"/>
+            <action id="Gbl.Initialize" class="com.github.gblgo.goland.GblInitializeAction" text="Initialize or Update Launcher"/>
+        </group>
+    </actions>
+</idea-plugin>

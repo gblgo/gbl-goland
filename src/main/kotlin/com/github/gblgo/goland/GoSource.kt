@@ -1,0 +1,78 @@
+package com.github.gblgo.goland
+
+internal object GoSource {
+    val routes = listOf("Get", "Post", "Put", "Patch", "Delete", "Head", "Options")
+    val directives = routes + listOf("Scan", "Group")
+    private val tokens = Regex("//[^\\n]*|/\\*[\\s\\S]*?(?:\\*/|$)|\"(?:\\\\[\\s\\S]|[^\"\\\\])*(?:\"|$)|'(?:\\\\[\\s\\S]|[^'\\\\])*(?:'|$)|`[^`]*(?:`|$)")
+    private val prefix = Regex("\\s*//\\s*@([A-Za-z]*)")
+
+    data class Completion(val start: Int, val end: Int, val names: List<String>, val hasArguments: Boolean)
+    data class Span(val start: Int, val end: Int, val argument: Boolean)
+    data class Test(val name: String, val offset: Int)
+
+    fun completion(text: String, offset: Int, filename: String): Completion? {
+        if (!filename.endsWith(".go") || filename.endsWith("_test.go") || offset !in 0..text.length) return null
+        val lineStart = if (offset == 0) 0 else text.lastIndexOf('\n', offset - 1) + 1
+        val match = prefix.matchEntire(text.substring(lineStart, offset)) ?: return null
+        val slash = text.indexOf("//", lineStart)
+        if (tokens.findAll(text).none { it.range.first == slash && it.value.startsWith("//") }) return null
+        val lineEnd = text.indexOf('\n', offset).let { if (it < 0) text.length else it }
+        val after = text.substring(lineEnd).replaceFirst(Regex("^(?:\\s*//[^\\n]*|\\s*/\\*[\\s\\S]*?\\*/)*"), "").trimStart()
+        val names = when {
+            Regex("^package\\b").containsMatchIn(after) -> listOf("Group")
+            Regex("^func\\s+main\\s*\\(").containsMatchIn(after) -> listOf("Scan")
+            else -> routes
+        }
+        val name = match.groupValues[1]
+        val end = offset + text.substring(offset, lineEnd).takeWhile { it.isLetter() && it.code < 128 }.length
+        return Completion(offset - name.length, end, names.filter { it.startsWith(name, true) },
+            text.substring(end, lineEnd).trimStart().startsWith("("))
+    }
+
+    fun highlights(text: String): List<Span> = buildList {
+        for (token in tokens.findAll(text)) {
+            if (!token.value.startsWith("//")) continue
+            val name = Regex("^//[ \\t]*@([A-Za-z]+)\\b").find(token.value) ?: continue
+            if (name.groupValues[1] !in directives) continue
+            val group = name.groups[1]!!
+            add(Span(token.range.first + group.range.first - 1, token.range.first + group.range.last + 1, false))
+            val tail = token.value.substring(name.range.last + 1)
+            val open = Regex("^[ \\t]*\\(").find(tail) ?: continue
+            val base = token.range.first + name.range.last + 1 + open.value.length
+            for (quoted in Regex("\"(?:\\\\[^\\r\\n]|[^\"\\\\\\r\\n])*\"|\\)").findAll(tail.substring(open.value.length))) {
+                if (quoted.value == ")") break
+                add(Span(base + quoted.range.first, base + quoted.range.last + 1, true))
+            }
+        }
+    }
+
+    fun tests(text: String): List<Test> {
+        val masked = text.toCharArray()
+        for (token in tokens.findAll(text)) {
+            for (i in token.range) if (masked[i] != '\n' && masked[i] != '\r') masked[i] = ' '
+        }
+        val source = String(masked)
+        val pattern = Regex("\\bfunc\\s+(Test[\\p{L}\\p{Nd}_]*)\\s*\\(")
+        var cursor = 0
+        var depth = 0
+        return buildList {
+            for (match in pattern.findAll(source)) {
+                while (cursor < match.range.first) {
+                    when (source[cursor++]) { '{' -> depth++; '}' -> depth-- }
+                }
+                val name = match.groupValues[1]
+                if (depth == 0 && name != "TestMain" && (name.length == 4 || !Character.isLowerCase(name.codePointAt(4)))) {
+                    add(Test(name, match.groups[1]!!.range.first))
+                }
+            }
+        }
+    }
+
+    fun testFilter(names: Collection<String>): String {
+        val selected = names.distinct().filter { name -> names.none { parent -> parent != name && name.startsWith("$parent/") } }
+        require(selected.size <= 1 || selected.none { '/' in it }) { "Run distinct subtest selections separately to preserve exact filters." }
+        return selected.joinToString("|") { name ->
+            name.split('/').joinToString("/") { part -> "^" + part.replace(Regex("[\\\\^$.*+?()\\[\\]{}|]")) { "\\" + it.value } + "$" }
+        }
+    }
+}

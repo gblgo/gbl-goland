@@ -1,0 +1,234 @@
+package com.github.gblgo.goland
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonStreamParser
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
+import com.intellij.util.messages.Topic
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.event.DocumentEvent
+import com.intellij.openapi.editor.event.DocumentListener
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileDocumentManagerListener
+import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.Task
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.startup.ProjectActivity
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.util.Alarm
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+
+internal data class GblApplication(val directory: Path, val moduleRoot: Path, val flags: List<String>) {
+    override fun toString() = directory.toString()
+}
+internal data class RouteLocation(val file: Path, val line: Int, val column: Int)
+internal data class RouteProblem(val location: RouteLocation, val message: String, val first: RouteLocation?)
+internal data class TestPackage(val application: GblApplication, val directory: Path, val importPath: String, val files: List<String>) {
+    override fun toString() = application.directory.relativize(directory).toString().ifEmpty { "." }
+}
+
+internal fun within(root: Path, path: Path) = path.toAbsolutePath().normalize().startsWith(root.toAbsolutePath().normalize())
+internal fun packages(text: String): List<JsonObject> {
+    val parser = JsonStreamParser(text)
+    return buildList {
+        while (parser.hasNext()) {
+            val value = parser.next()
+            require(value.isJsonObject) { "Unexpected output from go list -json." }
+            add(value.asJsonObject)
+        }
+    }
+}
+internal fun JsonObject.string(name: String) = get(name)?.takeUnless { it.isJsonNull }?.asString ?: ""
+
+internal interface GblInputsListener { fun changed(saved: Boolean) }
+
+@Service(Service.Level.PROJECT)
+internal class GblProjectService(private val project: Project) : Disposable {
+    private val generation = AtomicLong()
+    @Volatile private var applications: List<GblApplication>? = null
+    private val checks = ConcurrentHashMap<Path, ProgressIndicator>()
+    private val problems = ConcurrentHashMap<Path, List<RouteProblem>>()
+    private val alarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
+    @Volatile private var disposed = false
+
+    fun discover(): List<GblApplication> {
+        check(TrustedProjects.isProjectTrusted(project)) { "Trust the project before using GBL." }
+        applications?.let { return it }
+        val version = generation.get()
+        val root = Path.of(project.basePath ?: return emptyList()).toAbsolutePath().normalize()
+        val settings = project.getService(GblSettings::class.java)
+        val configured = settings.state.applicationDirectory
+        val directory = root.resolve(configured).normalize()
+        require(within(root, directory)) { "GBL application directory must be inside the project." }
+        val cli = project.getService(GoCli::class.java)
+        val dependency = cli.run(directory, listOf("list", "-m", "-json", FRAMEWORK))
+        if (dependency.exitCode != 0) {
+            if (Regex("not a known dependency|cannot find main module|go.mod file not found").containsMatchIn(dependency.stderr)) return emptyList()
+            dependency.checked()
+        }
+        val flags = settings.flags()
+        val listed = cli.run(directory, listOf("list", "-find", "-e", "-json=Dir,Name,Module,Error") + flags +
+            if (configured.isEmpty()) listOf("./...") else listOf(".")).checked()
+        val result = packages(listed).filter { it.string("Name") == "main" && it.string("Dir").isNotEmpty() }.mapNotNull {
+            val main = Path.of(it.string("Dir")).normalize()
+            if (!within(directory, main)) null else GblApplication(main,
+                it.getAsJsonObject("Module")?.string("Dir")?.takeIf(String::isNotEmpty)?.let(Path::of) ?: directory, flags)
+        }
+        if (configured.isNotEmpty() && result.isEmpty()) error("GBL application directory must contain a main package.")
+        if (generation.get() == version) applications = result
+        return result
+    }
+
+    fun invalidate() {
+        generation.incrementAndGet()
+        applications = null
+        checks.values.forEach { it.cancel() }
+        if (problems.isNotEmpty()) { problems.clear(); restartHighlighting() }
+        publishInputs(false)
+    }
+
+    fun publishInputs(saved: Boolean) {
+        ApplicationManager.getApplication().invokeLater {
+            if (!disposed && !project.isDisposed) project.messageBus.syncPublisher(INPUTS_CHANGED).changed(saved)
+        }
+    }
+
+    fun diagnostics(file: Path) = problems.values.flatten().filter { it.location.file == file.toAbsolutePath().normalize() }
+
+    fun schedule() {
+        if (disposed || project.isDisposed || !TrustedProjects.isProjectTrusted(project)) return
+        invalidate()
+        publishInputs(true)
+        alarm.cancelAllRequests()
+        alarm.addRequest({
+            if (!disposed && !project.isDisposed) background("Checking GBL routes") {
+                discover().forEach { checkRoutes(it) }
+            }
+        }, 500)
+    }
+
+    fun checkRoutes(application: GblApplication, explicit: Boolean = false) {
+        val revision = generation.get()
+        val hasUnsavedInputs = ReadAction.computeBlocking<Boolean, RuntimeException> {
+            FileDocumentManager.getInstance().unsavedDocuments.any { document ->
+                FileDocumentManager.getInstance().getFile(document)?.let { file ->
+                    within(application.moduleRoot, Path.of(file.path)) && isInput(file.path)
+                } == true
+            }
+        }
+        if (hasUnsavedInputs) return
+        val indicator = com.intellij.openapi.progress.ProgressManager.getInstance().progressIndicator
+        if (indicator != null) checks.put(application.directory, indicator)?.takeUnless { it === indicator }?.cancel()
+        try {
+            val result = project.getService(GoCli::class.java).cli(application, "test-source", captureStdout = false)
+            val entries = parseDiagnostics(application.directory, GoCli.frameworkMessage(result.stderr))
+            if (generation.get() == revision && indicator?.isCanceled != true) {
+                problems[application.directory] = entries
+                restartHighlighting()
+                if (explicit) notify(if (result.exitCode == 0) "GBL route check passed." else result.stderr.trim(), result.exitCode != 0)
+                else if (result.exitCode != 0 && entries.isEmpty()) notify(result.stderr.trim(), true)
+            }
+        } finally {
+            if (indicator != null) checks.remove(application.directory, indicator)
+        }
+    }
+
+    fun testPackages(application: GblApplication): List<TestPackage> {
+        val text = project.getService(GoCli::class.java).run(application.directory,
+            listOf("list", "-e", "-json=Dir,ImportPath,TestGoFiles,XTestGoFiles,Error") + application.flags + "./...").checked()
+        return packages(text).mapNotNull { pkg ->
+            val dir = pkg.string("Dir").takeIf(String::isNotEmpty)?.let(Path::of) ?: return@mapNotNull null
+            if (!within(application.directory, dir)) return@mapNotNull null
+            val files = listOf("TestGoFiles", "XTestGoFiles").flatMap { key -> pkg.getAsJsonArray(key)?.map { it.asString } ?: emptyList() }.distinct()
+            if (files.isEmpty()) null else TestPackage(application, dir, pkg.string("ImportPath"), files)
+        }
+    }
+
+    fun background(title: String, work: () -> Unit) {
+        object : Task.Backgroundable(project, title, true) {
+            override fun run(indicator: ProgressIndicator) {
+                try { work() }
+                catch (cancelled: ProcessCanceledException) { throw cancelled }
+                catch (error: Exception) { notify(error.message ?: error.javaClass.simpleName, true) }
+            }
+        }.queue()
+    }
+
+    fun notify(message: String, error: Boolean = false) {
+        if (!disposed && !project.isDisposed) NotificationGroupManager.getInstance().getNotificationGroup("GBL")
+            .createNotification(com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(message),
+                if (error) NotificationType.ERROR else NotificationType.INFORMATION).notify(project)
+    }
+
+    private fun restartHighlighting() {
+        ApplicationManager.getApplication().invokeLater {
+            if (!disposed && !project.isDisposed) DaemonCodeAnalyzer.getInstance(project).restart(this)
+        }
+    }
+
+    override fun dispose() {
+        disposed = true
+        checks.values.forEach { it.cancel() }
+        alarm.cancelAllRequests()
+    }
+
+    companion object {
+        val INPUTS_CHANGED: Topic<GblInputsListener> = Topic.create("GBL inputs changed", GblInputsListener::class.java)
+        fun isInput(path: String) = path.endsWith(".go") || path.substringAfterLast('/').substringAfterLast('\\') in
+            setOf("go.mod", "go.sum", "go.work", "go.work.sum")
+
+        fun parseDiagnostics(root: Path, text: String): List<RouteProblem> {
+            fun location(file: String, line: String, column: String): RouteLocation? {
+                val path = root.resolve(file).toAbsolutePath().normalize()
+                if (!within(root, path)) return null
+                return RouteLocation(path, line.toIntOrNull()?.takeIf { it > 0 } ?: return null,
+                    column.toIntOrNull()?.takeIf { it > 0 } ?: return null)
+            }
+            return text.lineSequence().mapNotNull { line ->
+                val match = Regex("^(?:gbl:\\s*)?(.+?\\.go):(\\d+):(\\d+):\\s*(.+)$").find(line) ?: return@mapNotNull null
+                val current = location(match.groupValues[1], match.groupValues[2], match.groupValues[3]) ?: return@mapNotNull null
+                val previous = Regex("\\(first declared at (.+?\\.go):(\\d+):(\\d+)\\)").find(match.groupValues[4])
+                RouteProblem(current, match.groupValues[4], previous?.let { location(it.groupValues[1], it.groupValues[2], it.groupValues[3]) })
+            }.toList()
+        }
+    }
+}
+
+internal class GblStartupActivity : ProjectActivity {
+    override suspend fun execute(project: Project) {
+        val service = project.getService(GblProjectService::class.java)
+        val connection = project.messageBus.connect(service)
+        connection.subscribe(FileDocumentManagerListener.TOPIC, object : FileDocumentManagerListener {
+            override fun beforeDocumentSaving(document: Document) {
+                val file = FileDocumentManager.getInstance().getFile(document) ?: return
+                if (file.extension == "go" || file.name in setOf("go.mod", "go.sum", "go.work", "go.work.sum")) service.schedule()
+            }
+        })
+        connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            override fun after(events: List<VFileEvent>) {
+                val root = project.basePath?.let(Path::of) ?: return
+                if (events.any { GblProjectService.isInput(it.path) && within(root, Path.of(it.path)) }) service.schedule()
+            }
+        })
+        EditorFactory.getInstance().eventMulticaster.addDocumentListener(object : DocumentListener {
+            override fun documentChanged(event: DocumentEvent) {
+                val root = project.basePath?.let(Path::of) ?: return
+                val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
+                if (GblProjectService.isInput(file.path) && within(root, Path.of(file.path))) service.invalidate()
+            }
+        }, service)
+        service.schedule()
+    }
+}
