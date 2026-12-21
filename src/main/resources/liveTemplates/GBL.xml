@@ -1,0 +1,52 @@
+<templateSet group="GBL">
+    <template name="gblGet" value="// @Get(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL GET handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblPost" value="// @Post(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL POST handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblPut" value="// @Put(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL PUT handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblPatch" value="// @Patch(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL PATCH handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblDelete" value="// @Delete(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL DELETE handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblHead" value="// @Head(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL HEAD handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblOptions" value="// @Options(&quot;$PATH$&quot;)&#10;func $NAME$() string {&#10;    return &quot;$RESULT$&quot;$END$&#10;}" description="GBL OPTIONS handler" toReformat="true" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;handler&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblScan" value="// @Scan(&quot;$DIRECTORY$&quot;)$END$" description="GBL route scan scope" toReformat="false" toShortenFQNames="false">
+        <variable name="DIRECTORY" expression="" defaultValue="&quot;controller&quot;" alwaysStopAt="true"/>
+        <context><option name="GO" value="true"/></context>
+    </template>
+    <template name="gblGroup" value="// @Group(&quot;$PATH$&quot;)$END$" description="GBL package prefix" toReformat="false" toShortenFQNames="false">
+        <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
+        <context><option name="GO" value="true"/></context>
+    </template>
+</templateSet>
