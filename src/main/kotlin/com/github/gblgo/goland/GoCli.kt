@@ -6,7 +6,6 @@ import com.intellij.execution.process.KillableColoredProcessHandler
 import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessOutputType
-import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.progress.ProcessCanceledException
@@ -14,28 +13,21 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.util.EnvironmentUtil
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
-
-internal const val FRAMEWORK = "github.com/gblgo/gbl"
-internal const val CLI = "$FRAMEWORK/cmd/gbl"
-internal data class GoResult(val stdout: String, val stderr: String, val exitCode: Int) {
-    fun checked(): String {
-        if (exitCode != 0) throw IllegalStateException(GoCli.frameworkMessage(stderr).trim().ifEmpty { "Go command failed ($exitCode)." })
-        return stdout
-    }
-}
 
 @Service(Service.Level.PROJECT)
 internal class GoCli(private val project: Project) : Disposable {
     private val active = ConcurrentHashMap.newKeySet<KillableColoredProcessHandler>()
     @Volatile private var disposed = false
 
-    fun executable(directory: Path): String {
+    private fun executable(directory: Path): String {
         val configured = project.getService(GblSettings::class.java).state.goExecutable
         if (configured.isNotEmpty()) return configured
-        val home = com.intellij.openapi.application.ReadAction.computeBlocking<String?, RuntimeException> {
+        val home = com.intellij.openapi.application.ReadAction.compute<String?, RuntimeException> {
             val module = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(directory)?.let {
                 com.intellij.openapi.module.ModuleUtilCore.findModuleForFile(it, project)
             }
@@ -44,18 +36,52 @@ internal class GoCli(private val project: Project) : Disposable {
         return if (home.isNullOrEmpty()) "go" else Path.of(home, "bin", if (SystemInfo.isWindows) "go.exe" else "go").toString()
     }
 
-    fun command(directory: Path, arguments: List<String>, environment: Map<String, String> = emptyMap(), inherit: Boolean = true): GeneralCommandLine {
-        check(!disposed && !project.isDisposed) { "GBL project is closed." }
-        check(TrustedProjects.isProjectTrusted(project)) { "Trust the project before running GBL commands." }
-        return GeneralCommandLine(executable(directory)).withParameters(arguments).withWorkDirectory(directory.toFile())
-            .withCharset(StandardCharsets.UTF_8).withEnvironment(environment)
-            .withParentEnvironmentType(if (inherit) GeneralCommandLine.ParentEnvironmentType.CONSOLE else GeneralCommandLine.ParentEnvironmentType.NONE)
+    private val locator by lazy {
+        CliLocator(EnvironmentUtil.getEnvironmentMap()["PATH"].orEmpty()) { checkActive() }
     }
 
-    fun run(directory: Path, arguments: List<String>, environment: Map<String, String> = emptyMap(), inherit: Boolean = true,
-            captureStdout: Boolean = true): GoResult {
+    private fun checkActive() {
         ProgressManager.checkCanceled()
-        val handler = KillableColoredProcessHandler(command(directory, arguments, environment, inherit))
+        check(!disposed && !project.isDisposed) { "GBL project is closed." }
+        check(project.trustedForGbl()) { "Trust the project before running GBL commands." }
+    }
+
+    fun run(directory: Path, arguments: List<String>): GoResult =
+        execute(command(directory, executable(directory), arguments, emptyMap(), true))
+
+    fun resolve(application: GblApplication): Path = resolve(application.directory, executable(application.directory))
+
+    private fun resolve(directory: Path, go: String): Path {
+        checkActive()
+        val configured = project.getService(GblSettings::class.java).state.cliExecutable
+        return locator.resolve(go, configured) { arguments, env ->
+            val indicator = ProgressManager.getInstance().progressIndicator
+            val previous = indicator?.text
+            val installing = arguments.first() == "install"
+            try {
+                if (installing) indicator?.text = "Installing the standalone GBL CLI"
+                execute(command(directory, go, arguments, env, true))
+            } finally {
+                if (installing) indicator?.text = previous
+            }
+        }
+    }
+
+    fun cliCommand(application: GblApplication, action: String, arguments: List<String> = emptyList(),
+                   environment: Map<String, String> = emptyMap(), inherit: Boolean = true): GeneralCommandLine {
+        val go = executable(application.directory)
+        val file = resolve(application.directory, go)
+        checkActive()
+        return standaloneCommand(application, file, go, action, arguments, environment, inherit)
+    }
+
+    fun cli(application: GblApplication, action: String, arguments: List<String> = emptyList(),
+            environment: Map<String, String> = emptyMap(), inherit: Boolean = true, captureStdout: Boolean = true): GoResult =
+        execute(cliCommand(application, action, arguments, environment, inherit), captureStdout)
+
+    private fun execute(command: GeneralCommandLine, captureStdout: Boolean = true): GoResult {
+        checkActive()
+        val handler = KillableColoredProcessHandler(command)
         val stdout = StringBuilder()
         val stderr = StringBuilder()
         val lock = Any()
@@ -92,22 +118,26 @@ internal class GoCli(private val project: Project) : Disposable {
         }
     }
 
-    fun cli(application: GblApplication, action: String, arguments: List<String> = emptyList(), environment: Map<String, String> = emptyMap(),
-            inherit: Boolean = true, captureStdout: Boolean = true): GoResult {
-        val flags = if (action in setOf("run", "build", "test", "test-source", "debug-flags")) application.flags else emptyList()
-        return run(application.directory, listOf("run", CLI, action) + flags + arguments, environment, inherit, captureStdout)
-    }
-
     override fun dispose() {
         disposed = true
         active.forEach { it.killProcess() }
     }
-
-    companion object {
-        fun frameworkMessage(text: String): String {
-            val diagnostic = "no required module provides package $CLI; to add it:\n\tgo get $CLI"
-            val hint = "WARN GBL framework dependency is missing or does not include the CLI.\nTo add it: go get $FRAMEWORK"
-            return text.replace(diagnostic, hint).replace(diagnostic.replace("\n", "\r\n"), hint)
-        }
-    }
 }
+
+/** Match the SDK used by go list even when GoLand starts without a shell PATH. */
+internal fun standaloneCommand(application: GblApplication, file: Path, go: String, action: String,
+                               arguments: List<String>, environment: Map<String, String>, inherit: Boolean): GeneralCommandLine {
+    val line = command(application.directory, file.toString(), listOf(action) + application.flags + arguments, environment, inherit)
+    val sdk = Path.of(go)
+    if (sdk.isAbsolute) {
+        val path = line.environment["PATH"] ?: if (inherit) EnvironmentUtil.getEnvironmentMap()["PATH"] else null
+        line.withEnvironment("PATH", listOfNotNull(sdk.parent.toString(), path?.takeIf { it.isNotEmpty() }).joinToString(File.pathSeparator))
+    }
+    return line
+}
+
+private fun command(directory: Path, program: String, arguments: List<String>,
+                    environment: Map<String, String>, inherit: Boolean): GeneralCommandLine =
+    GeneralCommandLine(program).withParameters(arguments).withWorkDirectory(directory.toFile())
+        .withCharset(StandardCharsets.UTF_8).withEnvironment(environment)
+        .withParentEnvironmentType(if (inherit) GeneralCommandLine.ParentEnvironmentType.CONSOLE else GeneralCommandLine.ParentEnvironmentType.NONE)
