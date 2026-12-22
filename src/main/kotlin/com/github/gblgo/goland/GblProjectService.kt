@@ -3,7 +3,7 @@ package com.github.gblgo.goland
 import com.google.gson.JsonObject
 import com.google.gson.JsonStreamParser
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
-import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.ide.impl.isTrusted
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
@@ -29,6 +29,8 @@ import com.intellij.util.Alarm
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+
+internal fun Project.trustedForGbl() = !isDisposed && isTrusted()
 
 internal data class GblApplication(val directory: Path, val moduleRoot: Path, val flags: List<String>) {
     override fun toString() = directory.toString()
@@ -57,6 +59,7 @@ internal interface GblInputsListener { fun changed(saved: Boolean) }
 @Service(Service.Level.PROJECT)
 internal class GblProjectService(private val project: Project) : Disposable {
     private val generation = AtomicLong()
+    private val initializedLaunchers = mutableSetOf<Path>()
     @Volatile private var applications: List<GblApplication>? = null
     private val checks = ConcurrentHashMap<Path, ProgressIndicator>()
     private val problems = ConcurrentHashMap<Path, List<RouteProblem>>()
@@ -64,7 +67,7 @@ internal class GblProjectService(private val project: Project) : Disposable {
     @Volatile private var disposed = false
 
     fun discover(): List<GblApplication> {
-        check(TrustedProjects.isProjectTrusted(project)) { "Trust the project before using GBL." }
+        check(project.trustedForGbl()) { "Trust the project before using GBL." }
         applications?.let { return it }
         val version = generation.get()
         val root = Path.of(project.basePath ?: return emptyList()).toAbsolutePath().normalize()
@@ -78,10 +81,13 @@ internal class GblProjectService(private val project: Project) : Disposable {
             if (Regex("not a known dependency|cannot find main module|go.mod file not found").containsMatchIn(dependency.stderr)) return emptyList()
             dependency.checked()
         }
+        if (packages(dependency.stdout).singleOrNull()?.string("Path") != FRAMEWORK) return emptyList()
         val flags = settings.flags()
-        val listed = cli.run(directory, listOf("list", "-find", "-e", "-json=Dir,Name,Module,Error") + flags +
+        // go.work and multi-command modules may also contain unrelated main packages.
+        val listed = cli.run(directory, listOf("list", "-e", "-json=Dir,Name,Module,Error,Deps") + flags +
             if (configured.isEmpty()) listOf("./...") else listOf(".")).checked()
-        val result = packages(listed).filter { it.string("Name") == "main" && it.string("Dir").isNotEmpty() }.mapNotNull {
+        val result = packages(listed).filter { it.string("Name") == "main" && it.string("Dir").isNotEmpty() &&
+            it.getAsJsonArray("Deps")?.any { dep -> dep.asString == FRAMEWORK } == true }.mapNotNull {
             val main = Path.of(it.string("Dir")).normalize()
             if (!within(directory, main)) null else GblApplication(main,
                 it.getAsJsonObject("Module")?.string("Dir")?.takeIf(String::isNotEmpty)?.let(Path::of) ?: directory, flags)
@@ -90,6 +96,9 @@ internal class GblProjectService(private val project: Project) : Disposable {
         if (generation.get() == version) applications = result
         return result
     }
+
+    // Gutter rendering runs under a read lock and must never start a Go process.
+    fun hasApplication(file: Path) = applications?.any { within(it.directory, file) } == true
 
     fun invalidate() {
         generation.incrementAndGet()
@@ -108,23 +117,38 @@ internal class GblProjectService(private val project: Project) : Disposable {
     fun diagnostics(file: Path) = problems.values.flatten().filter { it.location.file == file.toAbsolutePath().normalize() }
 
     fun schedule() {
-        if (disposed || project.isDisposed || !TrustedProjects.isProjectTrusted(project)) return
+        if (disposed || !project.trustedForGbl()) return
         invalidate()
         publishInputs(true)
         alarm.cancelAllRequests()
         alarm.addRequest({
             if (!disposed && !project.isDisposed) background("Checking GBL routes") {
-                discover().forEach { checkRoutes(it) }
+                val apps = discover()
+                apps.forEach { checkRoutes(it) }
+                apps.singleOrNull()?.let { ensureLaunchers(it) }
             }
         }, 500)
     }
 
+    fun ensureLaunchers(application: GblApplication, explicit: Boolean = false) {
+        val revision = generation.get()
+        GblExecution.runOnUi {
+            if (disposed || !project.trustedForGbl()) return@runOnUi
+            if (!explicit && (generation.get() != revision || application.directory in initializedLaunchers)) return@runOnUi
+            try {
+                GblLaunchers.ensure(project, application, explicit)
+                initializedLaunchers.add(application.directory)
+            } catch (cancelled: ProcessCanceledException) { throw cancelled }
+            catch (error: Exception) { notify(error.message ?: "Could not create GBL run configurations.", true) }
+        }
+    }
+
     fun checkRoutes(application: GblApplication, explicit: Boolean = false) {
         val revision = generation.get()
-        val hasUnsavedInputs = ReadAction.computeBlocking<Boolean, RuntimeException> {
+        val hasUnsavedInputs = ReadAction.compute<Boolean, RuntimeException> {
             FileDocumentManager.getInstance().unsavedDocuments.any { document ->
                 FileDocumentManager.getInstance().getFile(document)?.let { file ->
-                    within(application.moduleRoot, Path.of(file.path)) && isInput(file.path)
+                    file.isInLocalFileSystem && isInput(file.path) && within(application.moduleRoot, Path.of(file.path))
                 } == true
             }
         }
@@ -133,11 +157,11 @@ internal class GblProjectService(private val project: Project) : Disposable {
         if (indicator != null) checks.put(application.directory, indicator)?.takeUnless { it === indicator }?.cancel()
         try {
             val result = project.getService(GoCli::class.java).cli(application, "test-source", captureStdout = false)
-            val entries = parseDiagnostics(application.directory, GoCli.frameworkMessage(result.stderr))
+            val entries = parseDiagnostics(application.directory, result.stderr)
             if (generation.get() == revision && indicator?.isCanceled != true) {
                 problems[application.directory] = entries
                 restartHighlighting()
-                if (explicit) notify(if (result.exitCode == 0) "GBL route check passed." else result.stderr.trim(), result.exitCode != 0)
+                if (explicit) notify(if (result.exitCode == 0) "GBL annotations passed. The application checks route conflicts at startup." else result.stderr.trim(), result.exitCode != 0)
                 else if (result.exitCode != 0 && entries.isEmpty()) notify(result.stderr.trim(), true)
             }
         } finally {
@@ -174,7 +198,7 @@ internal class GblProjectService(private val project: Project) : Disposable {
 
     private fun restartHighlighting() {
         ApplicationManager.getApplication().invokeLater {
-            if (!disposed && !project.isDisposed) DaemonCodeAnalyzer.getInstance(project).restart(this)
+            if (!disposed && !project.isDisposed) DaemonCodeAnalyzer.getInstance(project).restart()
         }
     }
 
@@ -209,11 +233,13 @@ internal class GblProjectService(private val project: Project) : Disposable {
 internal class GblStartupActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
         val service = project.getService(GblProjectService::class.java)
+        GblExecution.runOnUi { GblLaunchers.cleanLegacyTasks(project) }
         val connection = project.messageBus.connect(service)
         connection.subscribe(FileDocumentManagerListener.TOPIC, object : FileDocumentManagerListener {
             override fun beforeDocumentSaving(document: Document) {
                 val file = FileDocumentManager.getInstance().getFile(document) ?: return
-                if (file.extension == "go" || file.name in setOf("go.mod", "go.sum", "go.work", "go.work.sum")) service.schedule()
+                val root = project.basePath?.let(Path::of) ?: return
+                if (file.isInLocalFileSystem && GblProjectService.isInput(file.path) && within(root, Path.of(file.path))) service.schedule()
             }
         })
         connection.subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
@@ -226,7 +252,7 @@ internal class GblStartupActivity : ProjectActivity {
             override fun documentChanged(event: DocumentEvent) {
                 val root = project.basePath?.let(Path::of) ?: return
                 val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
-                if (GblProjectService.isInput(file.path) && within(root, Path.of(file.path))) service.invalidate()
+                if (file.isInLocalFileSystem && GblProjectService.isInput(file.path) && within(root, Path.of(file.path))) service.invalidate()
             }
         }, service)
         service.schedule()

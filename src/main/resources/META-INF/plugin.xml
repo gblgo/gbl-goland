@@ -1,14 +1,15 @@
 <idea-plugin>
-    <id>com.github.gblgo.gbl</id>
-    <name>GBL</name>
-    <version>0.1.0</version>
+    <id>com.github.gblgo</id>
+    <name>GBL Framework</name>
+    <version>0.1.1</version>
     <vendor>lutme</vendor>
-    <description><![CDATA[GoLand support for GBL annotation-based applications: route completion and highlighting, saved-source diagnostics, launcher management, application commands, native debugging and test exploration. Uses the framework selected by each application's Go module.]]></description>
+    <description><![CDATA[Develop GBL applications with annotation completion and highlighting, saved-source diagnostics, native debugging and a test explorer. The plugin locates or installs the standalone GBL CLI and respects the framework version in your Go module.]]></description>
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.goland</depends>
     <depends>org.jetbrains.plugins.go</depends>
-    <depends>com.intellij.platform.testRunner</depends>
-    <idea-version since-build="263" until-build="263.*"/>
+    <!-- Test runner classes are part of the core platform before 2026.2. -->
+    <depends optional="true" config-file="com.github.gblgo-test-runner.xml">intellij.testRunner.plugin</depends>
+    <idea-version since-build="241" until-build="263.*"/>
     <extensions defaultExtensionNs="com.intellij">
         <completion.contributor language="go" implementationClass="com.github.gblgo.goland.GblCompletionContributor"/>
         <completion.confidence language="go" implementationClass="com.github.gblgo.goland.GblCompletionConfidence" order="first"/>
@@ -21,7 +22,7 @@
         <stepsBeforeRunProvider implementation="com.github.gblgo.goland.GblPrepareTaskProvider"/>
         <toolWindow id="GBL" anchor="left" factoryClass="com.github.gblgo.goland.GblTestsToolWindow"/>
         <notificationGroup id="GBL" displayType="BALLOON" isLogByDefault="true"/>
-        <defaultLiveTemplates file="GBL"/>
+        <defaultLiveTemplates file="liveTemplates/GBL"/>
     </extensions>
     <actions>
         <group id="Gbl.Actions" text="GBL" popup="true">
@@ -29,10 +30,12 @@
             <action id="Gbl.Run" class="com.github.gblgo.goland.GblRunAction" text="Run Application"/>
             <action id="Gbl.Debug" class="com.github.gblgo.goland.GblDebugAction" text="Debug Application"/>
             <action id="Gbl.Build" class="com.github.gblgo.goland.GblBuildAction" text="Build Application"/>
+            <action id="Gbl.RunTests" class="com.github.gblgo.goland.GblRunTestsAction" text="Run Tests"/>
             <action id="Gbl.Tests" class="com.github.gblgo.goland.GblTestsAction" text="Test Explorer"/>
             <separator/>
-            <action id="Gbl.CheckRoutes" class="com.github.gblgo.goland.GblCheckRoutesAction" text="Check Routes"/>
-            <action id="Gbl.Initialize" class="com.github.gblgo.goland.GblInitializeAction" text="Initialize or Update Launcher"/>
+            <action id="Gbl.CheckRoutes" class="com.github.gblgo.goland.GblCheckRoutesAction" text="Check Annotations"/>
+            <action id="Gbl.CreateLaunchers" class="com.github.gblgo.goland.GblCreateLaunchersAction" text="Create Run Configurations"/>
+            <action id="Gbl.Initialize" class="com.github.gblgo.goland.GblInstallCliAction" text="Install or Locate CLI"/>
         </group>
     </actions>
 </idea-plugin>

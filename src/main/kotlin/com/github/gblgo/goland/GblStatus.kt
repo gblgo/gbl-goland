@@ -1,6 +1,5 @@
 package com.github.gblgo.goland
 
-import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerEvent
@@ -13,11 +12,12 @@ import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.util.Consumer
 import com.intellij.util.Alarm
 import java.awt.event.MouseEvent
+import com.intellij.openapi.progress.ProcessCanceledException
 import java.nio.file.Path
 
 internal class GblStatusWidgetFactory : StatusBarWidgetFactory {
     override fun getId() = "GblStatus"
-    override fun getDisplayName() = "GBL launcher"
+    override fun getDisplayName() = "GBL CLI"
     override fun createWidget(project: Project): StatusBarWidget = GblStatusWidget(project)
 }
 
@@ -26,19 +26,18 @@ internal class GblStatusWidget(private val project: Project) : StatusBarWidget, 
     private val alarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
     @Volatile private var text = "GBL"
     @Volatile private var ready = false
+    @Volatile private var tooltip = "Locate the standalone GBL CLI"
     @Volatile private var disposed = false
     private var revision = 0L
     override fun ID() = "GblStatus"
     override fun getPresentation(): StatusBarWidget.WidgetPresentation = this
     override fun getText() = text
     override fun getAlignment() = 0.5f
-    override fun getTooltipText() = if (ready) "GBL launcher is ready. Open GBL tests and commands." else "Initialize or update the project's GBL launcher."
+    private fun selectedFile() = FileEditorManager.getInstance(project).selectedFiles.firstOrNull { it.isInLocalFileSystem }?.path?.let(Path::of)
+    override fun getTooltipText() = tooltip
     override fun getClickConsumer() = Consumer<MouseEvent> {
         if (ready) ToolWindowManager.getInstance(project).getToolWindow("GBL")?.show()
-        else GblInitializeAction().actionPerformed(com.intellij.openapi.actionSystem.AnActionEvent.createEvent(
-            com.intellij.openapi.actionSystem.DataContext { key ->
-                if (com.intellij.openapi.actionSystem.CommonDataKeys.PROJECT.`is`(key)) project else null
-            }, null, "GblStatus", com.intellij.openapi.actionSystem.ActionUiKind.NONE, null))
+        else GblInstallCliAction().start(project, selectedFile())
     }
     override fun install(statusBar: StatusBar) {
         bar = statusBar
@@ -54,23 +53,43 @@ internal class GblStatusWidget(private val project: Project) : StatusBarWidget, 
     private fun refresh() {
         val request = ++revision
         alarm.cancelAllRequests()
-        if (!TrustedProjects.isProjectTrusted(project)) { text = "GBL: Untrusted"; bar?.updateWidget(ID()); return }
-        text = "GBL: Checking"; bar?.updateWidget(ID())
-        val file = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()?.path?.let(Path::of)
+        ready = false
+        if (!project.trustedForGbl()) {
+            text = "GBL: Untrusted"
+            tooltip = "Trust the project before using the GBL CLI."
+            bar?.updateWidget(ID())
+            return
+        }
+        text = "GBL: Checking"
+        tooltip = "Checking the application and standalone GBL CLI"
+        bar?.updateWidget(ID())
+        val file = selectedFile()
         alarm.addRequest({
             var value = "GBL"
+            var detail = "Open an application module that depends on GBL."
             var current = false
             try {
                 val applications = project.getService(GblProjectService::class.java).discover()
                 val application = file?.let { path -> applications.filter { within(it.directory, path) }.maxByOrNull { it.directory.nameCount } }
                     ?: applications.firstOrNull()
                 if (application != null) {
-                    current = project.getService(GoCli::class.java).cli(application, "check-launcher").checked().trim() == "up-to-date"
-                    value = if (current) "GBL: Ready" else "GBL: Initialize launcher"
+                    val executable = project.getService(GoCli::class.java).resolve(application)
+                    current = true
+                    value = "GBL: Ready"
+                    detail = "GBL CLI: $executable. Open Test Explorer."
                 }
-            } catch (error: Exception) { value = "GBL: Unavailable" }
+            } catch (cancelled: ProcessCanceledException) { throw cancelled }
+            catch (error: Exception) {
+                value = "GBL: Retry setup"
+                detail = error.message ?: "Could not locate the GBL CLI."
+            }
             ApplicationManager.getApplication().invokeLater {
-                if (!disposed && !project.isDisposed && request == revision) { ready = current; text = value; bar?.updateWidget(ID()) }
+                if (!disposed && !project.isDisposed && request == revision) {
+                    ready = current
+                    text = value
+                    tooltip = detail
+                    bar?.updateWidget(ID())
+                }
             }
         }, 200)
     }

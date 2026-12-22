@@ -252,7 +252,8 @@ internal class GblTestsPanel(private val project: Project) : JPanel(BorderLayout
         if (plans.isEmpty()) { status.text = "No tests selected after exclusions."; return }
         val service = project.getService(GblProjectService::class.java)
         service.background(if (debug) "Debugging GBL tests" else "Running GBL tests") {
-            plans.keys.map { it.application }.distinct().forEach { GblLaunchers.ensure(project, it) }
+            val cli = project.getService(GoCli::class.java)
+            plans.keys.map { it.application }.distinct().forEach { cli.resolve(it) }
             ApplicationManager.getApplication().invokeLater {
                 if (!disposed && !project.isDisposed) plans.forEach { (pkg, names) ->
                     try { GblExecution.launch(project, pkg.application, debug, true, pkg.directory, names) }

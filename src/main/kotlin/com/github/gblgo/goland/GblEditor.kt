@@ -49,7 +49,7 @@ internal class GblCompletionContributor : CompletionContributor() {
 }
 
 internal class GblCompletionConfidence : CompletionConfidence() {
-    override fun shouldSkipAutopopup(editor: Editor, contextElement: PsiElement, psiFile: PsiFile, offset: Int): ThreeState =
+    override fun shouldSkipAutopopup(contextElement: PsiElement, psiFile: PsiFile, offset: Int): ThreeState =
         if (GoSource.completion(psiFile.text, offset, psiFile.name) != null) ThreeState.NO else ThreeState.UNSURE
 }
 

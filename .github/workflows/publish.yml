@@ -1,0 +1,67 @@
+name: Package and Publish Plugin
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-publish-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and Publish Plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+        with:
+          cache-read-only: ${{ github.event_name == 'release' }}
+
+      - name: Build plugin
+        run: ./gradlew --no-daemon test buildPlugin
+
+      - name: Validate release version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ "$RELEASE_TAG" != v* || ! -f "build/distributions/gbl-goland-${RELEASE_TAG#v}.zip" ]]; then
+            printf '%s\n' 'Release tag must be v<plugin version> and match the built ZIP.' >&2
+            exit 1
+          fi
+
+      - name: Upload plugin artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: gbl-goland-plugin
+          path: build/distributions/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish to JetBrains Marketplace
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        env:
+          JETBRAINS_MARKETPLACE_TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+        run: |
+          if [[ -z "$JETBRAINS_MARKETPLACE_TOKEN" ]]; then
+            printf '%s\n' 'Configure the JETBRAINS_MARKETPLACE_TOKEN repository secret before publishing.' >&2
+            exit 1
+          fi
+          ./gradlew --no-daemon publishPlugin

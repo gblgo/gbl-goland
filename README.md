@@ -1,0 +1,178 @@
+# GBL Framework
+
+This GoLand plugin runs the [standalone GBL CLI](https://github.com/gblgo/cli)
+by absolute path. Your application's Go module selects the
+[GBL framework](https://github.com/gblgo/gbl), including local replacements.
+
+## Requirements
+
+- GoLand 2024.1 through 2026.3 with bundled Go support enabled
+- A Go SDK compatible with the CLI and the framework (Go 1.27 or later)
+- A trusted project containing an application main package and a module that selects GBL
+
+The plugin uses GoLand's native debugger. Older IDEs may have limited support
+for debugging newer Go toolchains. GoLand supplies the Java runtime.
+
+## Install and use
+
+Choose **Settings → Plugins → Install Plugin from Disk** and select the
+`gbl-goland` ZIP. The installed plugin is named **GBL Framework**.
+Open a trusted Go project and configure its Go SDK. GoLand saves files before
+explicit application and test operations.
+
+A trusted project with one GBL main package gets two native run configurations.
+For example, **gbl Run goDemo** supports both Run and Debug. **gbl Test goDemo**
+runs tests in the application directory. Choose **Tools > GBL > Create Run
+Configurations** to select an application in a multi-command project or restore
+missing entries. A relative directory distinguishes nested applications.
+
+GoLand keeps these entries in its local run manager. Existing CLI configurations
+in `.run/` are reused. Custom configurations and their arguments are preserved.
+Ordinary Go builds and tests do not require the CLI. On upgrade, the plugin
+removes preparation steps inherited from 0.1.0 and restores the previous
+GOFLAGS only when the value still matches the one injected by that version.
+
+In **Settings → GBL**, set any of the following options as needed.
+
+- **Application directory** selects a main package relative to the project.
+  Leave it empty for discovery, including packages under `cmd/`. Commands prefer
+  the application containing the active file and prompt when several remain.
+- **Build tags** accepts a comma-separated list for discovery, checks and execution.
+- **Go executable** overrides the project SDK for discovery and CLI commands.
+- **GBL executable** pins an absolute path to a standalone binary, useful for
+  offline or locally built tools. A wrong path fails without automatic installation.
+
+## Standalone CLI
+
+In a trusted GBL application the status widget and annotation checks can trigger
+automatic setup. Unless a path is pinned, the plugin searches `PATH`, `GOBIN`
+and the `bin` directories of `GOPATH`. It verifies package identity with
+`go version -m` before running a candidate and rechecks replaced binaries.
+An existing standalone CLI is reused without a version upgrade.
+
+When no standalone CLI is found, the plugin runs the following command with
+workspace mode disabled and project build flags cleared.
+
+```sh
+go install github.com/gblgo/cli/cmd/gbl@latest
+```
+
+This can replace a recognized legacy GBL launcher in the Go install directory.
+An unrelated file, directory or link at the destination blocks installation.
+Resolve the conflict or configure a verified binary, then select
+**Tools → GBL → Install or Locate CLI**. The status bar tooltip shows the path
+or the setup error. The plugin leaves global PATH, module dependencies and
+`.run/` configurations alone. It never calls `gbl init`.
+
+## Annotation editing
+
+Type `// @` in a Go line comment above a handler to complete `Get`, `Post`, `Put`,
+`Patch`, `Delete`, `Head` or `Options`, with an editable path argument:
+
+```go
+// @Get("/hello")
+func hello() string {
+    return "Hello, GBL!"
+}
+```
+
+Above `func main()`, completion offers `Scan`; above a package declaration, it
+offers `Group`. Test files, strings and block comments do not offer directives.
+Supported directives and their quoted arguments receive theme-aware highlighting.
+
+Live templates include `gblGet`, `gblPost`, `gblPut`, `gblPatch`, `gblDelete`,
+`gblHead`, `gblOptions`, `gblScan` and `gblGroup`.
+
+## Application commands
+
+| Tools → GBL command | Behavior |
+| --- | --- |
+| Install or Locate CLI | Finds or installs the standalone CLI and sets up the launchers |
+| Create Run Configurations | Adds missing launchers and selects the application for Run or Debug |
+| Run Application | Runs `gbl run .` in GoLand's Run window |
+| Debug Application | Starts a native GoLand debugging session with generated routes |
+| Build Application | Builds `app` (`app.exe` on Windows) in the application directory |
+| Run Tests | Runs `gbl test ./...` for the chosen application |
+| Test Explorer | Opens the native GBL test tree |
+| Check Annotations | Checks saved route declarations and reports source diagnostics |
+
+The gutter beside `main` and ordinary Go test functions offers GBL Run and
+Debug actions. Native configurations run a preparation task before launch.
+The Go tool arguments already contain a stable `-overlay` path before launch.
+The preparation task calls `test-source` and refreshes the manifest atomically.
+Run and test builds use separate manifests outside the application checkout.
+
+Saved Go source and module changes trigger annotation checks using
+`test-source`. They do not start a server or run tests. Diagnostics clear when
+inputs change. Fix the first discovery error to see subsequent errors.
+The framework checks route conflicts, handler types and binding at startup.
+
+## Test Explorer
+
+Open **Tools → GBL → Test Explorer**. Packages and ordinary `Test` functions are
+discovered from saved source; files are loaded lazily without executing tests.
+`TestMain`, benchmarks and fuzz targets are not individual entries. Runtime
+subtests appear after execution.
+
+Select an application, package, test or discovered subtest and use **Run** or
+**Debug**. **Run All** runs all packages, and **Exclude/Include** selects known
+remaining leaf tests. Run a parent first to discover its subtests. Normal runs
+report pass, fail and skip results through GoLand's native test runner; debugging
+is marked **Debugged (no verdict)** rather than passed.
+
+## Development
+
+Use JDK 21 and the Gradle Wrapper. The default build compiles against GoLand
+2024.1 and targets Java 17 bytecode and Kotlin 1.9 APIs for builds `241` through
+`263.*`. To reuse an extracted 2024.1 SDK, supply `-PgolandHome=/path/to/GoLand`.
+
+```sh
+./gradlew --no-daemon test buildPlugin
+./gradlew verifyPlugin
+./gradlew runIde
+```
+
+On Windows use `.\gradlew.bat`. The distribution ZIP is under
+`build/distributions/`. The [JetBrains Plugin Verifier](https://plugins.jetbrains.com/docs/intellij/verifying-plugin-compatibility.html)
+checks binary compatibility against GoLand 2024.1, 2024.2, 2025.2 and 2026.3.1.
+Exercise the debugger and native test tree in an IDE before release.
+
+For the optional offline integration test, set `GBL_TEST_CLI` to the absolute
+path of a local standalone CLI and `GBL_TEST_FRAMEWORK` to a local framework
+checkout. Run `./gradlew test --rerun-tasks` with Go on PATH. The test creates
+a temporary application with a local module replacement and exercises run,
+build, tests, debug flags, generated test overlays and annotation errors.
+
+## GitHub Actions publishing
+
+The [publishing workflow](.github/workflows/publish.yml) uses Java 21 and the
+committed Wrapper. Manual runs only build a downloadable plugin ZIP artifact.
+Publishing a non-prerelease GitHub Release also uploads that build to JetBrains
+Marketplace's default channel.
+
+1. For the first publication, run the workflow manually or build locally, then
+   upload the distribution ZIP using **Add new plugin** on
+   [JetBrains Marketplace](https://plugins.jetbrains.com). The plugin ID is
+   `com.github.gblgo`; keep it unchanged for future updates.
+2. Create a personal access token in Marketplace's **My Tokens** page using an
+   account allowed to update this plugin. Add it as the repository Actions secret
+   `JETBRAINS_MARKETPLACE_TOKEN`. GitHub organization ownership alone does not
+   grant Marketplace publishing permission.
+3. For each update, increase `version` in `build.gradle.kts` and publish a GitHub
+   Release tagged `v<version>`, for example `v0.1.1`. The workflow rejects tags
+   that do not match the built ZIP. Gradle patches the distribution's plugin
+   descriptor with this version automatically.
+
+Commits, tag pushes and draft releases do not publish. Prereleases only build an
+artifact and must also match the plugin version. Manual runs need no Marketplace
+token. Marketplace review still applies after upload; availability is not
+immediate. Never commit tokens or private signing keys.
+
+The workflow uploads the standard `buildPlugin` ZIP without author signing;
+JetBrains Marketplace adds its own signature. See the
+[official publishing guide](https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html)
+for initial publication and signing details.
+
+## License
+
+MIT
