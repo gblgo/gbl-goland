@@ -1,6 +1,6 @@
 <idea-plugin>
     <id>com.github.gblgo</id>
-    <name>GBL Framework</name>
+    <name>gbl</name>
     <version>0.1.1</version>
     <vendor>lutme</vendor>
     <description><![CDATA[Develop GBL applications with annotation completion and highlighting, saved-source diagnostics, native debugging and a test explorer. The plugin locates or installs the standalone GBL CLI and respects the framework version in your Go module.]]></description>

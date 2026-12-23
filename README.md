@@ -1,4 +1,4 @@
-# GBL Framework
+# gbl
 
 This GoLand plugin runs the [standalone GBL CLI](https://github.com/gblgo/cli)
 by absolute path. Your application's Go module selects the
@@ -16,7 +16,7 @@ for debugging newer Go toolchains. GoLand supplies the Java runtime.
 ## Install and use
 
 Choose **Settings → Plugins → Install Plugin from Disk** and select the
-`gbl-goland` ZIP. The installed plugin is named **GBL Framework**.
+`gbl-goland` ZIP. The installed plugin is named **gbl**.
 Open a trusted Go project and configure its Go SDK. GoLand saves files before
 explicit application and test operations.
 

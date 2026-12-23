@@ -48,7 +48,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().configureEa
 }
 
 intellijPlatform {
-    pluginConfiguration.name.set("GBL Framework")
+    pluginConfiguration.name.set("gbl")
     pluginConfiguration.version.set(project.version.toString())
     pluginConfiguration.ideaVersion.sinceBuild.set("241")
     pluginConfiguration.ideaVersion.untilBuild.set("263.*")
