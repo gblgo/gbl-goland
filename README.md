@@ -1,4 +1,4 @@
-# GBL Framework
+# gbl
 
 This GoLand plugin runs the [standalone GBL CLI](https://github.com/gblgo/cli)
 by absolute path. Your application's Go module selects the
@@ -16,7 +16,7 @@ for debugging newer Go toolchains. GoLand supplies the Java runtime.
 ## Install and use
 
 Choose **Settings → Plugins → Install Plugin from Disk** and select the
-`gbl-goland` ZIP. The installed plugin is named **GBL Framework**.
+`gbl-goland` ZIP. The installed plugin is named **gbl**.
 Open a trusted Go project and configure its Go SDK. GoLand saves files before
 explicit application and test operations.
 
@@ -127,7 +127,7 @@ Use JDK 21 and the Gradle Wrapper. The default build compiles against GoLand
 `263.*`. To reuse an extracted 2024.1 SDK, supply `-PgolandHome=/path/to/GoLand`.
 
 ```sh
-./gradlew --no-daemon test buildPlugin
+./gradlew --no-daemon buildPlugin
 ./gradlew verifyPlugin
 ./gradlew runIde
 ```
@@ -136,12 +136,6 @@ On Windows use `.\gradlew.bat`. The distribution ZIP is under
 `build/distributions/`. The [JetBrains Plugin Verifier](https://plugins.jetbrains.com/docs/intellij/verifying-plugin-compatibility.html)
 checks binary compatibility against GoLand 2024.1, 2024.2, 2025.2 and 2026.3.1.
 Exercise the debugger and native test tree in an IDE before release.
-
-For the optional offline integration test, set `GBL_TEST_CLI` to the absolute
-path of a local standalone CLI and `GBL_TEST_FRAMEWORK` to a local framework
-checkout. Run `./gradlew test --rerun-tasks` with Go on PATH. The test creates
-a temporary application with a local module replacement and exercises run,
-build, tests, debug flags, generated test overlays and annotation errors.
 
 ## GitHub Actions publishing
 
