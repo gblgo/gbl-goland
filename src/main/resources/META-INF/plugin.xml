@@ -35,7 +35,6 @@
             <separator/>
             <action id="Gbl.CheckRoutes" class="com.github.gblgo.goland.GblCheckRoutesAction" text="Check Annotations"/>
             <action id="Gbl.CreateLaunchers" class="com.github.gblgo.goland.GblCreateLaunchersAction" text="Create Run Configurations"/>
-            <action id="Gbl.Initialize" class="com.github.gblgo.goland.GblInstallCliAction" text="Install or Locate CLI"/>
         </group>
     </actions>
 </idea-plugin>

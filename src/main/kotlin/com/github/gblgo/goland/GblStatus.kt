@@ -26,7 +26,7 @@ internal class GblStatusWidget(private val project: Project) : StatusBarWidget, 
     private val alarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
     @Volatile private var text = "GBL"
     @Volatile private var ready = false
-    @Volatile private var tooltip = "Locate the standalone GBL CLI"
+    @Volatile private var tooltip = "Checking the standalone GBL CLI"
     @Volatile private var disposed = false
     private var revision = 0L
     override fun ID() = "GblStatus"
@@ -37,7 +37,6 @@ internal class GblStatusWidget(private val project: Project) : StatusBarWidget, 
     override fun getTooltipText() = tooltip
     override fun getClickConsumer() = Consumer<MouseEvent> {
         if (ready) ToolWindowManager.getInstance(project).getToolWindow("GBL")?.show()
-        else GblInstallCliAction().start(project, selectedFile())
     }
     override fun install(statusBar: StatusBar) {
         bar = statusBar
@@ -80,7 +79,7 @@ internal class GblStatusWidget(private val project: Project) : StatusBarWidget, 
                 }
             } catch (cancelled: ProcessCanceledException) { throw cancelled }
             catch (error: Exception) {
-                value = "GBL: Retry setup"
+                value = "GBL: Setup failed"
                 detail = error.message ?: "Could not locate the GBL CLI."
             }
             ApplicationManager.getApplication().invokeLater {

@@ -25,8 +25,13 @@ internal data class GoResult(val stdout: String, val stderr: String, val exitCod
 internal typealias GoCommand = (List<String>, Map<String, String>) -> GoResult
 
 /** Locate by Go build metadata. Never run an unverified candidate, including for version checks. */
-internal class CliLocator(private val searchPath: String, private val checkCanceled: () -> Unit = {}) {
+internal class CliLocator(
+    searchPath: String,
+    private val configurePath: (Path) -> Unit = {},
+    private val checkCanceled: () -> Unit = {}
+) {
     private val binary = if (File.separatorChar == '\\') "gbl.exe" else "gbl"
+    private val onPath = directories(searchPath).toSet()
     private val lock = ReentrantLock()
     private data class Selection(val go: String, val configured: String, val file: Path, val info: BasicFileAttributes)
     private var selected: Selection? = null
@@ -47,6 +52,8 @@ internal class CliLocator(private val searchPath: String, private val checkCance
                 if (pkg == CLI_PACKAGE) {
                     check(Files.isExecutable(file)) { "GBL CLI is not executable: $file" }
                     check(attributes(file)?.let { unchanged(it, info) } == true) { "GBL CLI changed during inspection: $file" }
+                    // Only persist an auto-discovered Go bin directory, never a project-specific override.
+                    if (configured.isBlank() && file.parent !in onPath) configurePath(file.parent)
                     selected = Selection(go, configured, file, info)
                     return file
                 }
@@ -68,7 +75,7 @@ internal class CliLocator(private val searchPath: String, private val checkCance
         val target = env.first().takeIf { it.isNotBlank() }?.let { Path.of(it).normalize() } ?: bins.firstOrNull()
         check(target != null && target.isAbsolute) { "Go did not report an absolute installation directory." }
         val destination = target.resolve(binary)
-        for (dir in (directories(searchPath) + listOf(target) + bins).distinct()) {
+        for (dir in onPath + listOf(target) + bins) {
             checkCanceled()
             val file = dir.resolve(binary)
             try {
