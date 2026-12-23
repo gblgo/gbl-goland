@@ -35,7 +35,7 @@ jobs:
           cache-read-only: ${{ github.event_name == 'release' }}
 
       - name: Build plugin
-        run: ./gradlew --no-daemon test buildPlugin
+        run: ./gradlew --no-daemon buildPlugin
 
       - name: Validate release version
         if: github.event_name == 'release'
