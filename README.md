@@ -59,10 +59,18 @@ go install github.com/gblgo/cli/cmd/gbl@latest
 
 This can replace a recognized legacy GBL launcher in the Go install directory.
 An unrelated file, directory or link at the destination blocks installation.
-Resolve the conflict or configure a verified binary, then select
-**Tools → GBL → Install or Locate CLI**. The status bar tooltip shows the path
-or the setup error. The plugin leaves global PATH, module dependencies and
-`.run/` configurations alone. It never calls `gbl init`.
+Resolve the conflict or configure a verified binary, then reopen the project.
+The status bar tooltip shows the path or the setup error.
+
+When the plugin first verifies an existing or newly installed CLI in a Go
+bin directory, it automatically adds that directory to your user PATH if missing.
+On Windows it updates the user environment. On macOS and Linux it
+updates your shell profile (Bash, Zsh, Fish or a sh login profile). Restart
+your terminal or GoLand for integrated terminals, then run `gbl -v`.
+
+Pinned executables never change PATH. If the update fails, the plugin reports
+the problem and continues using the absolute executable path. It leaves module
+dependencies and `.run/` configurations alone and never calls `gbl init`.
 
 ## Annotation editing
 
@@ -87,7 +95,6 @@ Live templates include `gblGet`, `gblPost`, `gblPut`, `gblPatch`, `gblDelete`,
 
 | Tools → GBL command | Behavior |
 | --- | --- |
-| Install or Locate CLI | Finds or installs the standalone CLI and sets up the launchers |
 | Create Run Configurations | Adds missing launchers and selects the application for Run or Debug |
 | Run Application | Runs `gbl run .` in GoLand's Run window |
 | Debug Application | Starts a native GoLand debugging session with generated routes |
