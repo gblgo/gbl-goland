@@ -49,9 +49,8 @@ internal abstract class GblAction(private val operation: String) : AnAction() {
         val service = project.getService(GblProjectService::class.java)
         val cli = project.getService(GoCli::class.java)
         when (operation) {
-            "Install or Locate CLI", "Create Run Configurations" -> {
-                val executable = cli.resolve(application)
-                if (operation == "Install or Locate CLI") service.notify("GBL CLI is ready at $executable")
+            "Create Run Configurations" -> {
+                cli.resolve(application)
                 service.ensureLaunchers(application, explicit = true)
                 service.schedule()
             }
@@ -94,5 +93,4 @@ internal class GblBuildAction : GblAction("Build")
 internal class GblRunTestsAction : GblAction("Run Tests")
 internal class GblCheckRoutesAction : GblAction("Check Annotations")
 internal class GblCreateLaunchersAction : GblAction("Create Run Configurations")
-internal class GblInstallCliAction : GblAction("Install or Locate CLI")
 internal class GblTestsAction : GblAction("Tests")

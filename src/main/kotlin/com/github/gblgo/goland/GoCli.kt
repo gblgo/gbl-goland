@@ -17,6 +17,7 @@ import com.intellij.util.EnvironmentUtil
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
 @Service(Service.Level.PROJECT)
@@ -37,7 +38,37 @@ internal class GoCli(private val project: Project) : Disposable {
     }
 
     private val locator by lazy {
-        CliLocator(EnvironmentUtil.getEnvironmentMap()["PATH"].orEmpty()) { checkActive() }
+        CliLocator(EnvironmentUtil.getEnvironmentMap()["PATH"].orEmpty(), ::configureUserPath) { checkActive() }
+    }
+
+    private fun configureUserPath(bin: Path) {
+        checkActive()
+        val service = project.getService(GblProjectService::class.java)
+        try {
+            val resource = if (SystemInfo.isWindows) "/user-path.ps1" else "/user-path.sh"
+            val script = checkNotNull(javaClass.getResourceAsStream(resource)).bufferedReader().use { it.readText() }
+            val shell: String
+            val args: List<String>
+            if (SystemInfo.isWindows) {
+                val root = Path.of(checkNotNull(System.getenv("SystemRoot")))
+                require(root.isAbsolute)
+                shell = root.resolve("System32/WindowsPowerShell/v1.0/powershell.exe").toString()
+                val encoded = Base64.getEncoder().encodeToString(script.toByteArray(StandardCharsets.UTF_16LE))
+                args = listOf("-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
+            } else {
+                shell = "/bin/sh"
+                args = listOf("-c", script.replace("\r\n", "\n"))
+            }
+            // Keep the install directory out of the script and run outside the application checkout.
+            val line = command(Path.of(System.getProperty("user.home")), shell, args, mapOf("GBL_INSTALL_BIN" to bin.toString()), true)
+            if (execute(line).checked().trim() == "updated") {
+                service.notify("Added $bin to your PATH. Restart your terminal or IDE and run gbl -v.")
+            }
+        } catch (cancelled: ProcessCanceledException) {
+            throw cancelled
+        } catch (error: Exception) {
+            service.notify("GBL CLI is available in GoLand. Could not update PATH. Add $bin to your user PATH manually. ${error.message}", true)
+        }
     }
 
     private fun checkActive() {
