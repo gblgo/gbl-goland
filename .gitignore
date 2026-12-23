@@ -3,5 +3,6 @@
 .intellijPlatform/
 .idea/
 build/
+/src/test/
 *.iml
 local.properties
