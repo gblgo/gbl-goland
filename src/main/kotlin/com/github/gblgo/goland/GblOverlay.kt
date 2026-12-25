@@ -1,11 +1,13 @@
 package com.github.gblgo.goland
 
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Base64
 
 // GoLand may snapshot Go tool arguments before running preparation tasks.
 // Give each configuration a stable manifest and only refresh the files it points to.
@@ -35,10 +37,28 @@ internal class GblOverlay(
             require(!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) { "Cannot add generated routes. $file already exists." }
         }
         Files.createDirectories(cache)
-        val mapping = if (source.isEmpty()) emptyMap() else {
-            val generated = cache.resolve("routes-${hash(source)}.go")
-            publishFile(generated, source)
-            mapOf(target.toString() to generated.toString())
+        val mapping = mutableMapOf<String, String>()
+        val marker = "// gbl:scopes "
+        var routes = source
+        if (source.startsWith(marker)) {
+            val files = JsonParser.parseString(source.substringBefore('\n').removePrefix(marker)).asJsonObject
+            routes = source.substringAfter('\n')
+            for ((name, encoded) in files.entrySet()) {
+                val file = Path.of(name).normalize()
+                require(file.isAbsolute && file.startsWith(directory.toAbsolutePath().normalize()) &&
+                    file.toString().endsWith(".go") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                    "Invalid source path in GBL overlay: $file"
+                }
+                val copy = Base64.getDecoder().decode(encoded.asString).toString(Charsets.UTF_8)
+                val generated = cache.resolve("scope-${hash(copy)}.go")
+                publishFile(generated, copy)
+                mapping[file.toString()] = generated.toString()
+            }
+        }
+        if (routes.isNotEmpty()) {
+            val generated = cache.resolve("routes-${hash(routes)}.go")
+            publishFile(generated, routes)
+            mapping[target.toString()] = generated.toString()
         }
         publishFile(manifest, Gson().toJson(mapOf("Replace" to mapping)))
     }
