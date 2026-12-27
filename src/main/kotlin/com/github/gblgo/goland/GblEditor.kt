@@ -29,15 +29,15 @@ internal class GblCompletionContributor : CompletionContributor() {
         for (name in context.names) {
             variants.addElement(com.intellij.codeInsight.lookup.AutoCompletionPolicy.NEVER_AUTOCOMPLETE.applyPolicy(
                 LookupElementBuilder.create(name).withPresentableText("@$name")
-                .withTypeText(if (name == "Scan") "Route scan scope" else if (name == "Group") "Package prefix" else "${name.uppercase()} route")
+                .withTypeText(context.detail(name))
                 .withInsertHandler { insertion, _ ->
                     val document = insertion.document
                     val tail = insertion.tailOffset
                     val suffix = document.charsSequence.substring(tail).takeWhile { it in 'A'..'Z' || it in 'a'..'z' }.length
                     if (suffix > 0) document.deleteString(tail, tail + suffix)
                     val remaining = document.charsSequence.substring(tail).takeWhile { it != '\n' && it != '\r' }
-                    if (!remaining.trimStart().startsWith("(")) {
-                        val value = if (name == "Scan") "controller" else "/path"
+                    val value = context.argument(name)
+                    if (value != null && !remaining.trimStart().startsWith("(")) {
                         document.insertString(tail, "(\"$value\")")
                         insertion.editor.caretModel.moveToOffset(tail + 2 + value.length)
                         insertion.editor.selectionModel.setSelection(tail + 2, tail + 2 + value.length)
@@ -66,11 +66,12 @@ internal class GblTypedHandler : TypedHandlerDelegate() {
                         editor.caretModel.offset == offset && !editor.selectionModel.hasSelection()) {
                         WriteCommandAction.runWriteCommandAction(project) {
                             val name = context.names.single()
-                            val value = if (name == "Scan") "controller" else "/path"
-                            document.replaceString(context.start, context.end, if (context.hasArguments) name else "$name(\"$value\")")
-                            editor.caretModel.moveToOffset(context.start + name.length + (if (context.hasArguments) 0 else 2 + value.length))
-                            if (!context.hasArguments) editor.selectionModel.setSelection(context.start + name.length + 2,
-                                context.start + name.length + 2 + value.length)
+                            val value = context.argument(name)
+                            val replacement = if (value == null) name else "$name(\"$value\")"
+                            document.replaceString(context.start, context.end, replacement)
+                            val end = context.start + replacement.length
+                            editor.caretModel.moveToOffset(if (value == null) end else end - 2)
+                            if (value != null) editor.selectionModel.setSelection(end - 2 - value.length, end - 2)
                         }
                     }
                 }
