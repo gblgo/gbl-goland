@@ -51,16 +51,28 @@ internal class GblOverlay(
                 }
                 val copy = Base64.getDecoder().decode(encoded.asString).toString(Charsets.UTF_8)
                 val generated = cache.resolve("scope-${hash(copy)}.go")
-                publishFile(generated, copy)
+                val separator = "\n// gbl:launch-helpers\n"
+                val at = copy.lastIndexOf(separator)
+                publishFile(generated, if (at < 0) copy else debugLocation(copy, at + separator.length))
                 mapping[file.toString()] = generated.toString()
             }
         }
         if (routes.isNotEmpty()) {
             val generated = cache.resolve("routes-${hash(routes)}.go")
-            publishFile(generated, routes)
+            publishFile(generated, debugLocation(routes, 0))
             mapping[target.toString()] = generated.toString()
         }
         publishFile(manifest, Gson().toJson(mapOf("Replace" to mapping)))
+    }
+
+    // Keep breakpoints in the original application files. Only generated
+    // frames should lead the debugger into the immutable overlay cache.
+    private fun debugLocation(source: String, at: Int): String {
+        val code = source.substring(at)
+        val path = cache.resolve("generated-${hash(code)}.go")
+        publishFile(path, code)
+        val file = path.toAbsolutePath().toString().replace('\\', '/')
+        return source.substring(0, at) + "//line $file:1:1\n" + code
     }
 
     private fun publishFile(path: Path, content: String) {
