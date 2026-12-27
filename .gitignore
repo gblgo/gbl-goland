@@ -3,6 +3,8 @@
 .intellijPlatform/
 .idea/
 build/
-/src/test/
+/src/test/**
+!/src/test/**/
+!/src/test/kotlin/com/github/gblgo/goland/GblAnnotationTest.kt
 *.iml
 local.properties

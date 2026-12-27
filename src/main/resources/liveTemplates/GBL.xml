@@ -49,4 +49,24 @@
         <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
         <context><option name="GO" value="true"/></context>
     </template>
+    <template name="gblClient" value="// @Client(&quot;$VALUE$&quot;)&#10;type UserClient interface {&#10;    // @Get(&quot;/users/{id}&quot;)&#10;    GetUser(id int64) (*User, error)&#10;}&#10;&#10;var users UserClient$END$" description="HTTP client and package variable" toReformat="true" toShortenFQNames="false">
+        <variable name="VALUE" expression="" defaultValue="&quot;user-service&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblMapper" value="// @Mapper&#10;type $VALUE$ interface {&#10;    // @Select(&quot;SELECT id, name FROM users WHERE id = @id&quot;)&#10;    Find(id int64) (*User, error)&#10;}&#10;&#10;var userMapper $VALUE$$END$" description="SQL mapper and package variable" toReformat="true" toShortenFQNames="false">
+        <variable name="VALUE" expression="" defaultValue="&quot;UserMapper&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblConsumer" value="// @Consumer(&quot;$VALUE$&quot;)&#10;func consumeOrder(event Order) error {&#10;    return nil&#10;}$END$" description="RocketMQ consumer" toReformat="true" toShortenFQNames="false">
+        <variable name="VALUE" expression="" defaultValue="&quot;Orders&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblTransactional" value="// @Transactional&#10;func $VALUE$(id int64) error {&#10;    return nil&#10;}$END$" description="Local transaction" toReformat="true" toShortenFQNames="false">
+        <variable name="VALUE" expression="" defaultValue="&quot;updateUser&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
+    <template name="gblGlobalTransactional" value="// @GlobalTransactional(timeout=&quot;30s&quot;)&#10;func $VALUE$(id int64) error {&#10;    return nil&#10;}$END$" description="Seata transaction" toReformat="true" toShortenFQNames="false">
+        <variable name="VALUE" expression="" defaultValue="&quot;createOrder&quot;" alwaysStopAt="true"/>
+        <context><option name="GO_FILE" value="true"/></context>
+    </template>
 </templateSet>

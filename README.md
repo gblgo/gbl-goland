@@ -91,6 +91,19 @@ Supported directives and their quoted arguments receive theme-aware highlighting
 Live templates include `gblGet`, `gblPost`, `gblPut`, `gblPatch`, `gblDelete`,
 `gblHead`, `gblOptions`, `gblScan` and `gblGroup`.
 
+## Microservice annotations
+
+Complete `@Client` or `@Mapper` above an interface. Inside a client, HTTP methods
+take a path. Inside a mapper, `@Select`, `@Insert`, `@Update` and `@Delete` take
+SQL with named parameters. Above a package function, choose `@BeforeRequest`,
+`@Consumer`, `@Async`, `@Worker`, `@Transactional` or `@GlobalTransactional`.
+Completing a name preserves existing arguments, including a Seata timeout.
+
+Start from `gblClient`, `gblMapper`, `gblConsumer`, `gblTransactional` or
+`gblGlobalTransactional`, then adapt the model, SQL and service names. Use the
+matching GBL CLI and import the corresponding adapter in the application.
+The CLI generates the implementation during build and debug preparation.
+
 ## Application commands
 
 | Tools → GBL command | Behavior |
