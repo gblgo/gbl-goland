@@ -12,6 +12,7 @@
     <idea-version since-build="241" until-build="263.*"/>
     <extensions defaultExtensionNs="com.intellij">
         <completion.contributor language="go" implementationClass="com.github.gblgo.goland.GblCompletionContributor"/>
+        <completion.contributor language="yaml" implementationClass="com.github.gblgo.goland.GblYamlCompletion" order="first"/>
         <completion.confidence language="go" implementationClass="com.github.gblgo.goland.GblCompletionConfidence" order="first"/>
         <typedHandler implementation="com.github.gblgo.goland.GblTypedHandler"/>
         <annotator language="go" implementationClass="com.github.gblgo.goland.GblAnnotator"/>

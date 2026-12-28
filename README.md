@@ -42,6 +42,15 @@ In **Settings → GBL**, set any of the following options as needed.
 - **GBL executable** pins an absolute path to a standalone binary, useful for
   offline or locally built tools. A wrong path fails without automatic installation.
 
+## Application configuration
+
+With GoLand's bundled YAML support enabled, open `application.yaml`,
+`application.yml` or a profile such as `application-dev.yaml`. Use
+**Code Completion** in a block mapping under `gbl` for keys in that section.
+After a colon and a space, completion offers known values such as log levels
+and booleans. The catalog covers Boot, Cloud, Alibaba and Contrib. Existing
+sibling keys and user-defined business settings are left alone.
+
 ## Standalone CLI
 
 In a trusted GBL application the status widget and annotation checks can trigger
