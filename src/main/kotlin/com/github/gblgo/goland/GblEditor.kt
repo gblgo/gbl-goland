@@ -38,9 +38,11 @@ internal class GblCompletionContributor : CompletionContributor() {
                     val remaining = document.charsSequence.substring(tail).takeWhile { it != '\n' && it != '\r' }
                     val value = context.argument(name)
                     if (value != null && !remaining.trimStart().startsWith("(")) {
-                        document.insertString(tail, "(\"$value\")")
-                        insertion.editor.caretModel.moveToOffset(tail + 2 + value.length)
-                        insertion.editor.selectionModel.setSelection(tail + 2, tail + 2 + value.length)
+                        val args = context.arguments(name, value)
+                        document.insertString(tail, args)
+                        val start = tail + args.indexOf(value)
+                        insertion.editor.caretModel.moveToOffset(start + value.length)
+                        insertion.editor.selectionModel.setSelection(start, start + value.length)
                     }
                     insertion.setAddCompletionChar(false)
                 }))
@@ -67,11 +69,12 @@ internal class GblTypedHandler : TypedHandlerDelegate() {
                         WriteCommandAction.runWriteCommandAction(project) {
                             val name = context.names.single()
                             val value = context.argument(name)
-                            val replacement = if (value == null) name else "$name(\"$value\")"
+                            val replacement = if (value == null) name else name + context.arguments(name, value)
                             document.replaceString(context.start, context.end, replacement)
-                            val end = context.start + replacement.length
-                            editor.caretModel.moveToOffset(if (value == null) end else end - 2)
-                            if (value != null) editor.selectionModel.setSelection(end - 2 - value.length, end - 2)
+                            val start = context.start + if (value == null) replacement.length else replacement.indexOf(value, name.length)
+                            val end = start + (value?.length ?: 0)
+                            editor.caretModel.moveToOffset(end)
+                            if (value != null) editor.selectionModel.setSelection(start, end)
                         }
                     }
                 }

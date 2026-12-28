@@ -3,7 +3,8 @@ package com.github.gblgo.goland
 internal object GoSource {
     val routes = listOf("Get", "Post", "Put", "Patch", "Delete", "Head", "Options")
     private val interfaces = listOf("Client", "Mapper")
-    private val functions = listOf("BeforeRequest", "Consumer", "Async", "Worker", "Transactional", "GlobalTransactional")
+    private val functions = listOf("BeforeRequest", "Consumer", "Async", "Worker", "Transactional", "GlobalTransactional",
+        "Operation", "Description", "Tag", "Param", "Response", "Hidden")
     private val sql = mapOf(
         "Select" to "SELECT * FROM users WHERE id = @id",
         "Insert" to "INSERT INTO users (name) VALUES (@name)",
@@ -25,7 +26,19 @@ internal object GoSource {
             name == "Scan" -> "controller"
             name == "Client" -> "user-service"
             name == "Consumer" -> "Orders"
+            name == "Operation" -> "Summary"
+            name == "Description" -> "Description"
+            name == "Tag" -> "Users"
+            name == "Param" -> "id"
+            name == "Response" -> "Success"
             else -> null
+        }
+
+        // Both automatic and explicit completion select the editable argument.
+        fun arguments(name: String, value: String): String = when (name) {
+            "Param" -> "(\"$value\", \"Description\")"
+            "Response" -> "(200, \"$value\")"
+            else -> "(\"$value\")"
         }
 
         fun detail(name: String): String = when {
@@ -40,6 +53,12 @@ internal object GoSource {
             name == "Transactional" -> "Local database transaction"
             name == "GlobalTransactional" -> "Seata global transaction"
             name == "Async" -> "Task submission function"
+            name == "Operation" -> "Operation summary"
+            name == "Description" -> "Operation description"
+            name == "Tag" -> "Swagger group"
+            name == "Param" -> "Parameter description and optional example"
+            name == "Response" -> "HTTP status and description"
+            name == "Hidden" -> "Omit this operation from the API document"
             else -> "Worker loop"
         }
     }
