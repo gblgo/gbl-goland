@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.github.gblgo</id>
     <name>gbl</name>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <vendor>lutme</vendor>
     <description><![CDATA[Develop GBL applications with annotation completion and highlighting, saved-source diagnostics, native debugging and a test explorer. The plugin locates or installs the standalone GBL CLI and respects the framework version in your Go module.]]></description>
     <depends>com.intellij.modules.platform</depends>
@@ -30,6 +30,8 @@
             <add-to-group group-id="ToolsMenu" anchor="last"/>
             <action id="Gbl.Run" class="com.github.gblgo.goland.GblRunAction" text="Run Application"/>
             <action id="Gbl.Debug" class="com.github.gblgo.goland.GblDebugAction" text="Debug Application"/>
+            <action id="Gbl.DebugServices" class="com.github.gblgo.goland.GblDebugServicesAction" text="Debug Services..."/>
+            <action id="Gbl.StopServices" class="com.github.gblgo.goland.GblStopServicesAction" text="Stop Debugging Services"/>
             <action id="Gbl.Build" class="com.github.gblgo.goland.GblBuildAction" text="Build Application"/>
             <action id="Gbl.RunTests" class="com.github.gblgo.goland.GblRunTestsAction" text="Run Tests"/>
             <action id="Gbl.Tests" class="com.github.gblgo.goland.GblTestsAction" text="Test Explorer"/>

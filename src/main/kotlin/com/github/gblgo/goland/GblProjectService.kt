@@ -18,6 +18,7 @@ import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileDocumentManagerListener
 import com.intellij.openapi.progress.ProgressIndicator
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
@@ -27,6 +28,10 @@ import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.Alarm
 import java.nio.file.Path
+import java.nio.file.Files
+import java.nio.file.FileVisitResult
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -75,6 +80,49 @@ internal class GblProjectService(private val project: Project) : Disposable {
         val configured = settings.state.applicationDirectory
         val directory = root.resolve(configured).normalize()
         require(within(root, directory)) { "GBL application directory must be inside the project." }
+        val result = discoverIn(directory, settings.flags(), configured.isNotEmpty())
+        if (generation.get() == version) applications = result
+        return result
+    }
+
+    /** Explicit joint debugging also finds sibling modules under a workspace root. */
+    fun discoverServices(): List<GblApplication> {
+        check(project.trustedForGbl()) { "Trust the project before using GBL." }
+        val root = Path.of(requireNotNull(project.basePath)).toAbsolutePath().normalize()
+        val flags = project.getService(GblSettings::class.java).flags()
+        val roots = mutableListOf<Path>()
+        val skip = setOf("vendor", "node_modules", "testdata")
+        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                ProgressManager.checkCanceled()
+                val name = dir.fileName?.toString().orEmpty()
+                if (dir != root && (name.startsWith('.') || name in skip)) return FileVisitResult.SKIP_SUBTREE
+                if (Files.isRegularFile(dir.resolve("go.mod"))) roots.add(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+        val errors = mutableListOf<String>()
+        val result = roots.ifEmpty { listOf(root) }.flatMap { directory ->
+            ProgressManager.checkCanceled()
+            try { discoverIn(directory, flags, false) }
+            catch (cancelled: ProcessCanceledException) { throw cancelled }
+            catch (error: Exception) {
+                errors.add("$directory: ${error.message}")
+                emptyList()
+            }
+        }.distinctBy { it.directory }.sortedBy { it.directory }
+        if (errors.isNotEmpty()) notify(errors.take(3).joinToString("\n"), true)
+        return result
+    }
+
+    /** Revalidate an individual target before generating an overlay for its native launcher. */
+    fun applicationFor(directory: Path): GblApplication? {
+        if (!project.trustedForGbl() || !within(Path.of(project.basePath ?: return null), directory)) return null
+        return applications?.firstOrNull { it.directory == directory }
+            ?: discoverIn(directory, project.getService(GblSettings::class.java).flags(), true).singleOrNull()
+    }
+
+    private fun discoverIn(directory: Path, flags: List<String>, single: Boolean): List<GblApplication> {
         val cli = project.getService(GoCli::class.java)
         val dependency = cli.run(directory, listOf("list", "-m", "-json", FRAMEWORK))
         if (dependency.exitCode != 0) {
@@ -82,18 +130,16 @@ internal class GblProjectService(private val project: Project) : Disposable {
             dependency.checked()
         }
         if (packages(dependency.stdout).singleOrNull()?.string("Path") != FRAMEWORK) return emptyList()
-        val flags = settings.flags()
         // go.work and multi-command modules may also contain unrelated main packages.
         val listed = cli.run(directory, listOf("list", "-e", "-json=Dir,Name,Module,Error,Deps") + flags +
-            if (configured.isEmpty()) listOf("./...") else listOf(".")).checked()
+            if (single) listOf(".") else listOf("./...")).checked()
         val result = packages(listed).filter { it.string("Name") == "main" && it.string("Dir").isNotEmpty() &&
             it.getAsJsonArray("Deps")?.any { dep -> dep.asString == FRAMEWORK } == true }.mapNotNull {
             val main = Path.of(it.string("Dir")).normalize()
             if (!within(directory, main)) null else GblApplication(main,
                 it.getAsJsonObject("Module")?.string("Dir")?.takeIf(String::isNotEmpty)?.let(Path::of) ?: directory, flags)
         }
-        if (configured.isNotEmpty() && result.isEmpty()) error("GBL application directory must contain a main package.")
-        if (generation.get() == version) applications = result
+        if (single && result.isEmpty()) error("GBL application directory must contain a main package.")
         return result
     }
 
@@ -153,7 +199,7 @@ internal class GblProjectService(private val project: Project) : Disposable {
             }
         }
         if (hasUnsavedInputs) return
-        val indicator = com.intellij.openapi.progress.ProgressManager.getInstance().progressIndicator
+        val indicator = ProgressManager.getInstance().progressIndicator
         if (indicator != null) checks.put(application.directory, indicator)?.takeUnless { it === indicator }?.cancel()
         try {
             val result = project.getService(GoCli::class.java).cli(application, "test-source", captureStdout = false)

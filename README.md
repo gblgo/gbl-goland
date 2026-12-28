@@ -51,6 +51,19 @@ After a colon and a space, completion offers known values such as log levels
 and booleans. The catalog covers Boot, Cloud, Alibaba and Contrib. Existing
 sibling keys and user-defined business settings are left alone.
 
+## Debug several services
+
+Open a project containing at least two GBL main packages. Assign distinct
+listening ports and configure dependencies before starting the services.
+Choose **Tools > GBL > Debug Services**, use Ctrl/Cmd or Shift to select
+packages and press Enter. This action searches nested modules independently
+of the single-application directory setting.
+
+Each service uses a native Go debugger, its own working directory and a
+separate generated source overlay. Switch sessions in the Debug window
+to inspect breakpoints in different services. **Tools > GBL > Stop Debugging
+Services** stops the group and preserves independently launched sessions.
+
 ## Standalone CLI
 
 In a trusted GBL application the status widget and annotation checks can trigger

@@ -68,7 +68,7 @@ internal class GblPrepareTaskProvider(private val project: Project) : BeforeRunT
         val config = configuration as? GoBuildingRunConfiguration<*> ?: return false
         val service = project.getService(GblProjectService::class.java)
         try {
-            val application = service.discover().firstOrNull { it.directory == Path.of(task.application) }
+            val application = service.applicationFor(Path.of(task.application))
                 ?: error("Select a GBL main package for this run configuration.")
             val overlay = GblOverlay(application.directory, config is GoTestRunConfiguration, task.overlayKey)
             val flags = overlay.buildFlags(ParametersListUtil.parse(config.getGoToolParams()))
