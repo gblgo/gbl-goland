@@ -161,7 +161,7 @@ internal class GblTestsPanel(private val project: Project) : JPanel(BorderLayout
     private fun task(root: SMTestProxy.SMRootTestProxy): GblPrepareTask? {
         val properties = root.testConsoleProperties as? GoTestConsoleProperties ?: return null
         val config = properties.configuration as? GoTestRunConfiguration ?: return null
-        return RunManagerEx.getInstanceEx(project).getBeforeRunTasks(config, GblPrepareTask.ID).singleOrNull()
+        return RunManagerEx.getInstanceEx(project).getBeforeRunTasks(config, GblPrepareTask.Id).singleOrNull()
     }
 
     private fun runtimeTest(test: SMTestProxy, verdict: String) {
