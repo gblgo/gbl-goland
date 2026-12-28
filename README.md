@@ -1,4 +1,4 @@
-# gbl
+# GBL GoLand Plugin
 
 This GoLand plugin runs the [standalone GBL CLI](https://github.com/gblgo/cli)
 by absolute path. Your application's Go module selects the
