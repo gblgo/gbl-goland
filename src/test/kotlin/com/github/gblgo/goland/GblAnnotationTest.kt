@@ -37,7 +37,7 @@ class GblAnnotationTest {
     @Test fun contexts() {
         assertEquals(listOf("Client", "Mapper"), at("// @|\ntype API interface {}").names)
         assertEquals("user-service", at("// @Cl|\ntype API interface {}").argument("Client"))
-        assertEquals(listOf("Scan"), at("// @|\nfunc main() {}").names)
+        assertTrue(at("// @|\nfunc main() {}").names.isEmpty())
         assertEquals(listOf("Group"), at("// @|\npackage shop").names)
         val handlers = at("// @|\nfunc handle() {}")
         for (name in listOf("Worker","Async","Transactional","GlobalTransactional","BeforeRequest")) {

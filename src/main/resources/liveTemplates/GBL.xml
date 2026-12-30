@@ -41,10 +41,6 @@
         <variable name="RESULT" expression="" defaultValue="&quot;ok&quot;" alwaysStopAt="true"/>
         <context><option name="GO_FILE" value="true"/></context>
     </template>
-    <template name="gblScan" value="// @Scan(&quot;$DIRECTORY$&quot;)$END$" description="GBL route scan scope" toReformat="false" toShortenFQNames="false">
-        <variable name="DIRECTORY" expression="" defaultValue="&quot;controller&quot;" alwaysStopAt="true"/>
-        <context><option name="GO" value="true"/></context>
-    </template>
     <template name="gblGroup" value="// @Group(&quot;$PATH$&quot;)$END$" description="GBL package prefix" toReformat="false" toShortenFQNames="false">
         <variable name="PATH" expression="" defaultValue="&quot;/path&quot;" alwaysStopAt="true"/>
         <context><option name="GO" value="true"/></context>

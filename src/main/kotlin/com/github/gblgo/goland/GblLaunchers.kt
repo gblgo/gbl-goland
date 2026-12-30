@@ -71,7 +71,7 @@ internal object GblLaunchers {
                 val config = settings.configuration as? GoBuildingRunConfiguration<*> ?: return@firstOrNull false
                 if (settings.isTemporary || (if (testing) config !is GoTestRunConfiguration else config !is GoApplicationConfiguration))
                     return@firstOrNull false
-                val task = manager.getBeforeRunTasks(config, GblPrepareTask.ID).firstOrNull()
+                val task = manager.getBeforeRunTasks(config, GblPrepareTask.Id).firstOrNull()
                 if (task != null && task.overlayKey.isNotEmpty() && task.application.matchesDirectory(application.directory) &&
                     task.program.matchesDirectory(application.directory)) return@firstOrNull true
                 // "gbl init --goland" already installed a working shared configuration.

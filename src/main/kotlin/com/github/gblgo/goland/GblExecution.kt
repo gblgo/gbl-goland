@@ -25,7 +25,7 @@ import com.intellij.util.execution.ParametersListUtil
 import org.jdom.Element
 import java.nio.file.Path
 
-internal class GblPrepareTask : BeforeRunTask<GblPrepareTask>(ID) {
+internal class GblPrepareTask : BeforeRunTask<GblPrepareTask>(Id) {
     var application = ""
     var program = ""
     var overlayKey = ""
@@ -50,11 +50,11 @@ internal class GblPrepareTask : BeforeRunTask<GblPrepareTask>(ID) {
         element.setAttribute("program", program)
         element.setAttribute("overlayKey", overlayKey)
     }
-    companion object { val ID: Key<GblPrepareTask> = Key.create("GblPrepareRoutes") }
+    companion object { val Id: Key<GblPrepareTask> = Key.create("GblPrepareRoutes") }
 }
 
 internal class GblPrepareTaskProvider(private val project: Project) : BeforeRunTaskProvider<GblPrepareTask>() {
-    override fun getId() = GblPrepareTask.ID
+    override fun getId() = GblPrepareTask.Id
     override fun getName() = "Prepare GBL routes"
     override fun getDescription(task: GblPrepareTask) = "Generate annotated routes using the standalone GBL CLI"
     override fun isConfigurable() = false
