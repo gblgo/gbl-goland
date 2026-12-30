@@ -62,9 +62,12 @@ internal class GblYamlCompletion : CompletionContributor() {
         if (level != 0) return
         // Preserve the user's source name in the detail shown for each suggestion.
         val path = parents.joinToString(".")
-        val section = if (parents.size == 4 && path.startsWith("gbl.datasource.sources.")) {
-            "gbl.datasource.sources.*"
-        } else path
+        val section = when {
+            // Resolve legacy fields without suggesting the old group for new configurations.
+            path == "gbl.cloud.rocketmq" -> "gbl.mq.rocketmq"
+            parents.size == 4 && path.startsWith("gbl.datasource.sources.") -> "gbl.datasource.sources.*"
+            else -> path
+        }
         val fields = catalog.getAsJsonObject(section) ?: return
         for (i in row + 1 until document.lineCount) {
             val text = document.line(i)

@@ -53,7 +53,7 @@
         <variable name="VALUE" expression="" defaultValue="&quot;UserMapper&quot;" alwaysStopAt="true"/>
         <context><option name="GO_FILE" value="true"/></context>
     </template>
-    <template name="gblConsumer" value="// @Consumer(&quot;$VALUE$&quot;)&#10;func consumeOrder(event Order) error {&#10;    return nil&#10;}$END$" description="RocketMQ consumer" toReformat="true" toShortenFQNames="false">
+    <template name="gblConsumer" value="// @Consumer(&quot;$VALUE$&quot;)&#10;func consumeOrder(event Order) error {&#10;    return nil&#10;}$END$" description="RocketMQ consumer (gbl.mq.rocketmq)" toReformat="true" toShortenFQNames="false">
         <variable name="VALUE" expression="" defaultValue="&quot;Orders&quot;" alwaysStopAt="true"/>
         <context><option name="GO_FILE" value="true"/></context>
     </template>
