@@ -11,7 +11,7 @@ internal object GoSource {
         "Update" to "UPDATE users SET name = @name WHERE id = @id",
         "Delete" to "DELETE FROM users WHERE id = @id"
     )
-    val directives = (routes + listOf("Scan", "Group") + interfaces + functions + sql.keys).toSet()
+    val directives = (routes + "Group" + "TCC" + interfaces + functions + sql.keys).toSet()
     private val marker = Regex("^//\\s*(@(?:Mapper|Client))\\b")
     private val owner = Regex("@(Mapper|Client)\\s+type\\s+\\S+\\s+interface\\s*\\{[^{}]*$")
     private val directiveName = Regex("^//[ \\t]*@([A-Za-z]+)\\b")
@@ -23,8 +23,8 @@ internal object GoSource {
             hasArguments -> null
             mapper -> sql[name]
             name in routes || name == "Group" -> "/path"
-            name == "Scan" -> "controller"
             name == "Client" -> "user-service"
+            name == "TCC" -> "inventory.reserve"
             name == "Consumer" -> "Orders"
             name == "Operation" -> "Summary"
             name == "Description" -> "Description"
@@ -44,7 +44,6 @@ internal object GoSource {
         fun detail(name: String): String = when {
             mapper -> "SQL " + name.uppercase()
             name in routes -> name.uppercase() + " route"
-            name == "Scan" -> "Route scan scope"
             name == "Group" -> "Package prefix"
             name == "Client" -> "HTTP client interface"
             name == "BeforeRequest" -> "Outgoing HTTP request hook"
@@ -52,6 +51,7 @@ internal object GoSource {
             name == "Consumer" -> "RocketMQ topic handler"
             name == "Transactional" -> "Local database transaction"
             name == "GlobalTransactional" -> "Seata global transaction"
+            name == "TCC" -> "Seata TCC action"
             name == "Async" -> "Task submission function"
             name == "Operation" -> "Operation summary"
             name == "Description" -> "Operation description"
@@ -80,10 +80,11 @@ internal object GoSource {
             kind == "Mapper" -> sql.keys.toList()
             kind == "Client" -> routes
             Regex("^package\\b").containsMatchIn(after) -> listOf("Group")
-            Regex("^func\\s+main\\s*\\(").containsMatchIn(after) -> listOf("Scan")
+            Regex("^func\\s+main\\s*\\(").containsMatchIn(after) -> emptyList()
             Regex("^type\\s+\\S+\\s+interface\\b").containsMatchIn(after) -> interfaces
+            Regex("^type\\s+\\S+\\s+struct\\b").containsMatchIn(after) -> listOf("TCC")
             Regex("^func\\b").containsMatchIn(after) -> routes + functions
-            else -> routes + functions + interfaces
+            else -> routes + functions + interfaces + "TCC"
         }
         val name = match.groupValues[1]
         val end = offset + text.substring(offset, lineEnd).takeWhile { it.isLetter() && it.code < 128 }.length
