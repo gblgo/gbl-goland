@@ -48,7 +48,7 @@ internal object GoSource {
             name == "Client" -> "HTTP client interface"
             name == "BeforeRequest" -> "Outgoing HTTP request hook"
             name == "Mapper" -> "SQL mapper interface"
-            name == "Consumer" -> "RocketMQ topic handler"
+            name == "Consumer" -> "RocketMQ topic handler (gbl.mq.rocketmq)"
             name == "Transactional" -> "Local database transaction"
             name == "GlobalTransactional" -> "Seata global transaction"
             name == "TCC" -> "Seata TCC action"
